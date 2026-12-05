@@ -1,0 +1,5 @@
+target/
+journal*.txt
+java
+.vscode/
+*.class

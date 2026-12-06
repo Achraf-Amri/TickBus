@@ -2,3 +2,5 @@ target/
 journal*.txt
 .vscode/
 *.class
+*-out.txt
+vide.txt

@@ -56,7 +56,20 @@ public class Serveur {
                 if (actif) System.err.println("Erreur accept : " + e.getMessage());
             }
         }
+       planif.shutdownNow();
+        try {
+            broker.arreter();
+            broker.fermerClients();
+            Thread.sleep(500);   // laisse les threads d'écriture finir
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        journal.close();
+        System.out.println("TickBus arrete.");
 
+
+
+        /*
         planif.shutdownNow();
         try {
             broker.arreter();
@@ -64,7 +77,7 @@ public class Serveur {
             Thread.currentThread().interrupt();
         }
         journal.close();
-        System.out.println("TickBus arrete.");
+        System.out.println("TickBus arrete.");*/
     }
 
     private void lireConsole() {

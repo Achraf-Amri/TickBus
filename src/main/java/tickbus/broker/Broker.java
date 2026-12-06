@@ -175,5 +175,13 @@ public class Broker {
     public void journaliser (String type, String ref){
         journal.ecrire(NOM, type, null, null, null, null, null, ref);
     }
+    //fermer tous les clients connectee 
+    public void fermerClients(){
+        for(Client c : connectes.values()){
+            c.envoyer(ThreadEcriture.FIN);
+        }
+        connectes.clear();
+    }
+    
 
 }

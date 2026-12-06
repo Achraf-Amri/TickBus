@@ -125,7 +125,7 @@ public class Broker {
         }
     }
 
-    private void traiterAbonnement(Client c, String valeur) {
+        private void traiterAbonnement(Client c, String valeur) {
         Set<Client> ensemble = abonnements.computeIfAbsent(valeur, v -> new CopyOnWriteArraySet<>());
         if (!ensemble.add(c)) {
             c.envoyer(Encodeur.err("deja abonne"));
@@ -134,6 +134,13 @@ public class Broker {
         long h = horloge.evenementLocal();
         journal.ecrire(NOM, "ABONNEMENT", h, null, null, valeur, null, c.getNom());
         c.envoyer(Encodeur.ok());
+
+        // Option B : renvoyer le dernier prix connu de cette valeur
+        String dernier = dernierTick.get(valeur);
+        if (dernier != null) {
+            c.envoyer(dernier);
+            stats.envoiTerminal();
+        }
     }
 
     private void traiterDesabonnement(Client c, String valeur) {
@@ -145,11 +152,7 @@ public class Broker {
         long h = horloge.evenementLocal();
         journal.ecrire(NOM, "DESABONNEMENT", h, null, null, valeur, null, c.getNom());
         c.envoyer(Encodeur.ok());
-        String dernier = dernierTick.get(valeur);
-        if (dernier != null) {
-            c.envoyer(dernier);
-            stats.envoiTerminal();
-        }
+        
     }
 
     private void traiterDepart(Client c) {

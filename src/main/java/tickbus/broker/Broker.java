@@ -17,6 +17,9 @@ public class Broker {
 
     public static final String NOM = "BROKER";
 
+       
+    private final ConcurrentHashMap<String, String> dernierTick = new ConcurrentHashMap<>();
+
     // Une seule file pour tout : cotations, abonnements, désabonnements, départs
     private final BlockingQueue<ElementDiffusion> fileDiffusion = new LinkedBlockingQueue<>();
 
@@ -109,6 +112,7 @@ public class Broker {
         // Un TICK dans la file de sortie de chaque abonné
         String ligne = Encodeur.tick(idBrk, pub.getValeur(), pub.getPrix(), hEnvoi);
         Set<Client> abonnes = abonnements.get(pub.getValeur());
+        dernierTick.put(pub.getValeur(), ligne);
         if (abonnes == null) return;
         for (Client c : abonnes) {
             if (c.envoyer(ligne)) {
@@ -141,6 +145,11 @@ public class Broker {
         long h = horloge.evenementLocal();
         journal.ecrire(NOM, "DESABONNEMENT", h, null, null, valeur, null, c.getNom());
         c.envoyer(Encodeur.ok());
+        String dernier = dernierTick.get(valeur);
+        if (dernier != null) {
+            c.envoyer(dernier);
+            stats.envoiTerminal();
+        }
     }
 
     private void traiterDepart(Client c) {

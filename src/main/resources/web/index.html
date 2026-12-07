@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TickBus</title>
+<style>
+  :root{
+    --bg:#0b0f17; --panel:#121826; --panel2:#182033; --line:#25304a;
+    --text:#e6ebf5; --muted:#8a96b2; --accent:#4f8cff;
+    --up:#26c281; --down:#ef5350; --warn:#ffb74d;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .num{font-variant-numeric:tabular-nums}
+  button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:.6rem 1rem;
+         background:var(--accent);color:#fff;font-weight:600}
+  button.ghost{background:transparent;border:1px solid var(--line);color:var(--muted)}
+  button:hover{filter:brightness(1.1)}
+  input{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);
+        border-radius:10px;padding:.65rem .8rem;width:100%;outline:none}
+  input:focus{border-color:var(--accent)}
+  label{display:block;color:var(--muted);font-size:.85rem;margin:.9rem 0 .35rem}
+  .hidden{display:none!important}
+
+  /* Connexion */
+  #login{min-height:100vh;display:grid;place-items:center;padding:1rem}
+  .carte{background:var(--panel);border:1px solid var(--line);border-radius:18px;
+         padding:2rem;width:100%;max-width:420px;box-shadow:0 20px 60px #0008}
+  .logo{display:flex;align-items:center;gap:.6rem;font-size:1.5rem;font-weight:800}
+  .logo i{width:14px;height:14px;border-radius:50%;background:var(--up);
+          box-shadow:0 0 14px var(--up);display:inline-block}
+  .sous{color:var(--muted);margin:.4rem 0 1rem}
+  #loginErr{color:var(--down);min-height:1.2rem;margin-top:.8rem;font-size:.9rem}
+  #loginBtn{width:100%;margin-top:.6rem}
+
+  /* Tableau de bord */
+  header{display:flex;flex-wrap:wrap;gap:.8rem;align-items:center;justify-content:space-between;
+         padding:1rem 1.4rem;border-bottom:1px solid var(--line);background:var(--panel)}
+  .titre{display:flex;align-items:center;gap:.7rem;font-weight:800;font-size:1.2rem}
+  .badge{display:inline-flex;align-items:center;gap:.4rem;font-size:.85rem;color:var(--muted);
+         background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:.25rem .7rem}
+  .point{width:9px;height:9px;border-radius:50%;background:var(--down)}
+  .point.ok{background:var(--up);box-shadow:0 0 8px var(--up)}
+  .actions{display:flex;gap:.5rem;align-items:center}
+  .actions input{width:140px}
+  main{display:grid;grid-template-columns:1fr 330px;gap:1.2rem;padding:1.4rem;
+       max-width:1250px;margin:0 auto}
+  @media(max-width:900px){main{grid-template-columns:1fr}}
+  .bandeau{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:1rem;
+           background:#3a2a10;border:1px solid var(--warn);color:var(--warn);
+           border-radius:12px;padding:.7rem 1rem}
+  .bandeau.info{background:#1b2a47;border-color:var(--accent);color:#9db9f0}
+  .grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:1rem;align-content:start}
+  .valeur{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:1.1rem;
+          position:relative;transition:border-color .3s, background .3s}
+  .valeur.flash-up{border-color:var(--up);background:#10261f}
+  .valeur.flash-down{border-color:var(--down);background:#2a1517}
+  .valeur .tete{display:flex;justify-content:space-between;align-items:center}
+  .code{font-weight:800;letter-spacing:.05em;font-size:1.05rem}
+  .x{background:transparent;color:var(--muted);padding:.1rem .5rem;font-size:1.2rem;border-radius:8px}
+  .prix{font-size:2rem;font-weight:800;margin:.5rem 0 .1rem}
+  .prix small{font-size:.9rem;color:var(--muted);font-weight:500}
+  .var{font-weight:700}
+  .var.up{color:var(--up)} .var.down{color:var(--down)} .var.eq{color:var(--muted)}
+  svg.spark{width:100%;height:44px;margin-top:.6rem}
+  .pied{color:var(--muted);font-size:.8rem;margin-top:.4rem}
+  .vide{grid-column:1/-1;text-align:center;color:var(--muted);padding:3rem 1rem;
+        border:1px dashed var(--line);border-radius:16px}
+
+  aside{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:1rem;
+        max-height:78vh;overflow:auto;align-self:start}
+  aside h2{margin:.1rem 0 .7rem;font-size:1rem}
+  .stats{display:flex;gap:.5rem;margin-bottom:.9rem}
+  .stat{flex:1;background:var(--panel2);border-radius:10px;padding:.5rem .7rem}
+  .stat b{display:block;font-size:1.2rem}
+  .stat span{color:var(--muted);font-size:.75rem}
+  .ligne{display:grid;grid-template-columns:62px 1fr auto;gap:.5rem;align-items:baseline;
+         padding:.4rem 0;border-bottom:1px solid var(--line);font-size:.88rem}
+  .ligne .st{color:var(--muted);font-size:.78rem}
+</style>
+</head>
+<body>
+
+<!-- Ecran de connexion -->
+<section id="login">
+  <form class="carte" id="loginForm">
+    <div class="logo"><i></i>TickBus</div>
+    <p class="sous">Cotations en temps réel, même ordre pour tous les traders.</p>
+    <label for="nom">Nom du terminal</label>
+    <input id="nom" autocomplete="off" placeholder="ex : trader-ali" maxlength="20" required>
+    <label for="valeurs">Valeurs à suivre (séparées par des virgules)</label>
+    <input id="valeurs" autocomplete="off" placeholder="SFBT, BIAT, ATB" value="SFBT, BIAT, ATB">
+    <button id="loginBtn" type="submit">Se connecter</button>
+    <div id="loginErr"></div>
+  </form>
+</section>
+
+<!-- Tableau de bord -->
+<section id="app" class="hidden">
+  <header>
+    <div class="titre"><span class="point" id="point"></span>TickBus
+      <span class="badge" id="badgeNom"></span></div>
+    <div class="actions">
+      <input id="ajout" placeholder="Ajouter une valeur" maxlength="10" autocomplete="off">
+      <button id="ajoutBtn">Suivre</button>
+      <button class="ghost" id="quitter">Quitter</button>
+    </div>
+  </header>
+  <main>
+    <div class="bandeau hidden" id="bandeau"><span id="bandeauTxt"></span>
+      <button class="ghost" id="bandeauOk">OK</button></div>
+    <div class="grille" id="grille"></div>
+    <aside>
+      <h2>Activité</h2>
+      <div class="stats">
+        <div class="stat"><b class="num" id="sRecus">0</b><span>cotations reçues</span></div>
+        <div class="stat"><b class="num" id="sValeurs">0</b><span>valeurs suivies</span></div>
+      </div>
+      <div id="flux"></div>
+    </aside>
+  </main>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+let nom = null, timer = null, derniers = {};
+
+async function post(chemin, params){
+  const r = await fetch(chemin + '?' + new URLSearchParams(params), {method:'POST'});
+  return r.json();
+}
+const dt = m => (m/1000).toFixed(3);
+const texte = (el, t) => { el.textContent = t; };
+
+/* ---------- Connexion ---------- */
+$('loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  texte($('loginErr'), '');
+  $('loginBtn').disabled = true;
+  try{
+    const n = $('nom').value.trim();
+    const d = await post('/api/connect', {nom:n, valeurs:$('valeurs').value});
+    if(!d.ok){ texte($('loginErr'), d.erreur || 'Connexion refusée'); return; }
+    demarrer(n);
+  }catch(err){ texte($('loginErr'), 'Passerelle injoignable'); }
+  finally{ $('loginBtn').disabled = false; }
+});
+
+function demarrer(n){
+  nom = n; derniers = {};
+  sessionStorage.setItem('tickbus-nom', n);
+  texte($('badgeNom'), n);
+  $('login').classList.add('hidden');
+  $('app').classList.remove('hidden');
+  maj();
+  timer = setInterval(maj, 1000);
+}
+
+function retourLogin(msg){
+  clearInterval(timer); timer = null; nom = null;
+  sessionStorage.removeItem('tickbus-nom');
+  $('app').classList.add('hidden');
+  $('login').classList.remove('hidden');
+  texte($('loginErr'), msg || '');
+}
+
+$('quitter').addEventListener('click', async () => {
+  if(nom) await post('/api/disconnect', {nom});
+  retourLogin('');
+});
+
+/* ---------- Abonnements ---------- */
+async function ajouter(){
+  const v = $('ajout').value.trim().toUpperCase();
+  if(!v) return;
+  const d = await post('/api/sub', {nom, valeur:v});
+  if(!d.ok) afficherBandeau(d.erreur, true);
+  $('ajout').value = '';
+}
+$('ajoutBtn').addEventListener('click', ajouter);
+$('ajout').addEventListener('keydown', e => { if(e.key === 'Enter') ajouter(); });
+
+async function retirer(v){ await post('/api/unsub', {nom, valeur:v}); }
+
+/* ---------- Bandeau ---------- */
+function afficherBandeau(t, info){
+  texte($('bandeauTxt'), t);
+  $('bandeau').classList.toggle('info', !!info);
+  $('bandeau').classList.remove('hidden');
+}
+$('bandeauOk').addEventListener('click', async () => {
+  $('bandeau').classList.add('hidden');
+  if(nom) await post('/api/clear', {nom});
+});
+
+/* ---------- Rafraichissement ---------- */
+async function maj(){
+  if(!nom) return;
+  let d;
+  try{ d = await (await fetch('/api/state?nom=' + encodeURIComponent(nom))).json(); }
+  catch(e){ $('point').classList.remove('ok'); return; }
+
+  if(!d.connecte){ retourLogin(d.message || 'Session terminée'); return; }
+  $('point').classList.add('ok');
+
+  if(d.alerte) afficherBandeau('⚠ ' + d.alerte, false);
+  else if(d.message) afficherBandeau('Broker : ' + d.message, true);
+
+  texte($('sRecus'), d.recus);
+  texte($('sValeurs'), d.suivies.length);
+  rendreCartes(d);
+  rendreFlux(d.flux);
+}
+
+function spark(hist){
+  if(hist.length < 2) return '';
+  const min = Math.min(...hist), max = Math.max(...hist), span = (max - min) || 1;
+  const pts = hist.map((p,i) =>
+    (i/(hist.length-1)*100).toFixed(1) + ',' + (28 - (p-min)/span*26).toFixed(1)).join(' ');
+  const hausse = hist[hist.length-1] >= hist[0];
+  const c = hausse ? 'var(--up)' : 'var(--down)';
+  return '<svg class="spark" viewBox="0 0 100 30" preserveAspectRatio="none">' +
+         '<polyline fill="none" stroke="' + c + '" stroke-width="1.6" ' +
+         'vector-effect="non-scaling-stroke" points="' + pts + '"/></svg>';
+}
+
+function rendreCartes(d){
+  const g = $('grille');
+  if(d.suivies.length === 0){
+    g.innerHTML = '<div class="vide">Aucune valeur suivie. Ajoutez-en une en haut à droite.</div>';
+    return;
+  }
+  const parValeur = {};
+  d.valeurs.forEach(v => parValeur[v.valeur] = v);
+  g.innerHTML = '';
+  d.suivies.forEach(code => {
+    const v = parValeur[code];
+    const carte = document.createElement('div');
+    carte.className = 'valeur';
+    if(!v){
+      carte.innerHTML = '<div class="tete"><span class="code"></span><button class="x">×</button></div>' +
+        '<div class="prix"><small>En attente de cotation…</small></div>';
+    }else{
+      const delta = v.prix - v.precedent;
+      const cls = delta > 0 ? 'up' : delta < 0 ? 'down' : 'eq';
+      const fl = delta > 0 ? '▲' : delta < 0 ? '▼' : '■';
+      carte.innerHTML =
+        '<div class="tete"><span class="code"></span><button class="x">×</button></div>' +
+        '<div class="prix num">' + dt(v.prix) + ' <small>DT</small></div>' +
+        '<div class="var num ' + cls + '">' + fl + ' ' + (delta>0?'+':'') + dt(delta) + '</div>' +
+        spark(v.hist) +
+        '<div class="pied num">estampille ' + v.stamp + '</div>';
+      const avant = derniers[code];
+      if(avant !== undefined && avant !== v.stamp){
+        carte.classList.add(delta >= 0 ? 'flash-up' : 'flash-down');
+        setTimeout(() => carte.classList.remove('flash-up','flash-down'), 450);
+      }
+      derniers[code] = v.stamp;
+    }
+    carte.querySelector('.code').textContent = code;
+    carte.querySelector('.x').addEventListener('click', () => retirer(code));
+    g.appendChild(carte);
+  });
+}
+
+function rendreFlux(flux){
+  const c = $('flux');
+  c.innerHTML = '';
+  flux.forEach(f => {
+    const l = document.createElement('div'); l.className = 'ligne';
+    const a = document.createElement('b'); a.textContent = f.valeur;
+    const b = document.createElement('span'); b.className = 'num'; b.textContent = dt(f.prix) + ' DT';
+    const s = document.createElement('span'); s.className = 'st num'; s.textContent = '#' + f.stamp + ' ' + f.id;
+    l.append(a, b, s); c.appendChild(l);
+  });
+}
+
+/* ---------- Reprise apres rechargement ---------- */
+(async () => {
+  const n = sessionStorage.getItem('tickbus-nom');
+  if(!n) return;
+  try{
+    const d = await (await fetch('/api/state?nom=' + encodeURIComponent(n))).json();
+    if(d.connecte) demarrer(n); else sessionStorage.removeItem('tickbus-nom');
+  }catch(e){}
+})();
+</script>
+</body>
+</html>

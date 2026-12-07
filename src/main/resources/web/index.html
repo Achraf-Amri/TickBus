@@ -24,7 +24,6 @@
   label{display:block;color:var(--muted);font-size:.85rem;margin:.9rem 0 .35rem}
   .hidden{display:none!important}
 
-  /* Connexion */
   #login{min-height:100vh;display:grid;place-items:center;padding:1rem}
   .carte{background:var(--panel);border:1px solid var(--line);border-radius:18px;
          padding:2rem;width:100%;max-width:420px;box-shadow:0 20px 60px #0008}
@@ -34,8 +33,8 @@
   .sous{color:var(--muted);margin:.4rem 0 1rem}
   #loginErr{color:var(--down);min-height:1.2rem;margin-top:.8rem;font-size:.9rem}
   #loginBtn{width:100%;margin-top:.6rem}
+  .lien{display:block;margin-top:1rem;color:var(--muted);font-size:.85rem}
 
-  /* Tableau de bord */
   header{display:flex;flex-wrap:wrap;gap:.8rem;align-items:center;justify-content:space-between;
          padding:1rem 1.4rem;border-bottom:1px solid var(--line);background:var(--panel)}
   .titre{display:flex;align-items:center;gap:.7rem;font-weight:800;font-size:1.2rem}
@@ -83,21 +82,20 @@
 </head>
 <body>
 
-<!-- Ecran de connexion -->
 <section id="login">
   <form class="carte" id="loginForm">
     <div class="logo"><i></i>TickBus</div>
-    <p class="sous">Cotations en temps réel, même ordre pour tous les traders.</p>
+    <p class="sous">Terminal trader : consultation des cotations (lecture seule).</p>
     <label for="nom">Nom du terminal</label>
     <input id="nom" autocomplete="off" placeholder="ex : trader-ali" maxlength="20" required>
     <label for="valeurs">Valeurs à suivre (séparées par des virgules)</label>
     <input id="valeurs" autocomplete="off" placeholder="SFBT, BIAT, ATB" value="SFBT, BIAT, ATB">
     <button id="loginBtn" type="submit">Se connecter</button>
     <div id="loginErr"></div>
+    <a class="lien" href="/source">Espace source (publication) →</a>
   </form>
 </section>
 
-<!-- Tableau de bord -->
 <section id="app" class="hidden">
   <header>
     <div class="titre"><span class="point" id="point"></span>TickBus
@@ -134,7 +132,6 @@ async function post(chemin, params){
 const dt = m => (m/1000).toFixed(3);
 const texte = (el, t) => { el.textContent = t; };
 
-/* ---------- Connexion ---------- */
 $('loginForm').addEventListener('submit', async e => {
   e.preventDefault();
   texte($('loginErr'), '');
@@ -171,7 +168,6 @@ $('quitter').addEventListener('click', async () => {
   retourLogin('');
 });
 
-/* ---------- Abonnements ---------- */
 async function ajouter(){
   const v = $('ajout').value.trim().toUpperCase();
   if(!v) return;
@@ -184,7 +180,6 @@ $('ajout').addEventListener('keydown', e => { if(e.key === 'Enter') ajouter(); }
 
 async function retirer(v){ await post('/api/unsub', {nom, valeur:v}); }
 
-/* ---------- Bandeau ---------- */
 function afficherBandeau(t, info){
   texte($('bandeauTxt'), t);
   $('bandeau').classList.toggle('info', !!info);
@@ -195,7 +190,6 @@ $('bandeauOk').addEventListener('click', async () => {
   if(nom) await post('/api/clear', {nom});
 });
 
-/* ---------- Rafraichissement ---------- */
 async function maj(){
   if(!nom) return;
   let d;
@@ -277,7 +271,6 @@ function rendreFlux(flux){
   });
 }
 
-/* ---------- Reprise apres rechargement ---------- */
 (async () => {
   const n = sessionStorage.getItem('tickbus-nom');
   if(!n) return;

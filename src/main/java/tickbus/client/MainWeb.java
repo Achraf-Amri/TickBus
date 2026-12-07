@@ -21,7 +21,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
-/** Passerelle web : un serveur HTTP + une connexion TCP par trader vers le broker. */
+/** Passerelle web : pages trader (/) et source (/source), une connexion TCP par session. */
 public class MainWeb {
 
     private static final Pattern NOM = Pattern.compile("[A-Za-z0-9_-]{1,20}");
@@ -29,6 +29,7 @@ public class MainWeb {
     private static final long INACTIVITE_MS = 30_000;
 
     private static final Map<String, SessionWeb> sessions = new ConcurrentHashMap<>();
+    private static final Map<String, SessionSource> sources = new ConcurrentHashMap<>();
     private static String adresseBroker = "localhost";
     private static int portBroker = 5050;
 
@@ -36,31 +37,44 @@ public class MainWeb {
         String executer(Map<String, String> p) throws Exception;
     }
 
+    private static byte[] charger(String chemin) throws IOException {
+        try (InputStream is = MainWeb.class.getResourceAsStream(chemin)) {
+            if (is == null) throw new IOException("Ressource introuvable : " + chemin);
+            return is.readAllBytes();
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         if (args.length > 0) adresseBroker = args[0];
         if (args.length > 1) portBroker = Integer.parseInt(args[1]);
         int portHttp = args.length > 2 ? Integer.parseInt(args[2]) : 8080;
 
-        byte[] page;
-        try (InputStream is = MainWeb.class.getResourceAsStream("/web/index.html")) {
-            if (is == null) {
-                System.err.println("Ressource /web/index.html introuvable (mvn clean compile ?)");
-                return;
-            }
-            page = is.readAllBytes();
+        byte[] pageTrader;
+        byte[] pageSource;
+        try {
+            pageTrader = charger("/web/index.html");
+            pageSource = charger("/web/source.html");
+        } catch (IOException e) {
+            System.err.println(e.getMessage() + " (mvn clean compile ?)");
+            return;
         }
 
         HttpServer http = HttpServer.create(
             new InetSocketAddress(InetAddress.getLoopbackAddress(), portHttp), 0);
 
         http.createContext("/", ex -> {
-            if (!ex.getRequestURI().getPath().equals("/")) {
-                repondre(ex, 404, "text/plain; charset=utf-8", "Introuvable".getBytes(StandardCharsets.UTF_8));
-                return;
+            String chemin = ex.getRequestURI().getPath();
+            if (chemin.equals("/") || chemin.equals("/trader")) {
+                repondre(ex, 200, "text/html; charset=utf-8", pageTrader);
+            } else if (chemin.equals("/source")) {
+                repondre(ex, 200, "text/html; charset=utf-8", pageSource);
+            } else {
+                repondre(ex, 404, "text/plain; charset=utf-8",
+                    "Introuvable".getBytes(StandardCharsets.UTF_8));
             }
-            repondre(ex, 200, "text/html; charset=utf-8", page);
         });
 
+        // ---------- Traders (role SUB) ----------
         http.createContext("/api/connect", ex -> action(ex, "POST", p -> {
             String nom = p.getOrDefault("nom", "");
             if (!NOM.matcher(nom).matches()) {
@@ -73,8 +87,7 @@ public class MainWeb {
                     return erreur("Nom deja utilise");
                 }
                 sessions.remove(nom);
-                SessionWeb s = SessionWeb.ouvrir(nom, adresseBroker, portBroker, valeurs);
-                sessions.put(nom, s);
+                sessions.put(nom, SessionWeb.ouvrir(nom, adresseBroker, portBroker, valeurs));
             }
             return "{\"ok\":true}";
         }));
@@ -104,8 +117,7 @@ public class MainWeb {
         }));
 
         http.createContext("/api/disconnect", ex -> action(ex, "POST", p -> {
-            String nom = p.getOrDefault("nom", "");
-            SessionWeb s = sessions.remove(nom);
+            SessionWeb s = sessions.remove(p.getOrDefault("nom", ""));
             if (s != null) s.fermer();
             return "{\"ok\":true}";
         }));
@@ -117,9 +129,66 @@ public class MainWeb {
             return s.json();
         }));
 
+        // ---------- Sources (role PUB) ----------
+        http.createContext("/api/pub/connect", ex -> action(ex, "POST", p -> {
+            String nom = p.getOrDefault("nom", "");
+            if (!NOM.matcher(nom).matches()) return erreur("Nom invalide");
+            synchronized (sources) {
+                SessionSource old = sources.get(nom);
+                if (old != null && old.estConnecte()) return erreur("Nom deja utilise");
+                sources.put(nom, SessionSource.ouvrir(nom, adresseBroker, portBroker));
+            }
+            return "{\"ok\":true}";
+        }));
+
+        http.createContext("/api/pub/send", ex -> action(ex, "POST", p -> {
+            SessionSource s = source(p);
+            if (s == null) return erreur("Source inconnue");
+            String v = p.getOrDefault("valeur", "").trim().toUpperCase();
+            if (!VALEUR.matcher(v).matches()) return erreur("Valeur invalide");
+            long prix;
+            try {
+                prix = Math.round(Double.parseDouble(p.getOrDefault("prix", "0").replace(',', '.')) * 1000);
+            } catch (NumberFormatException e) {
+                return erreur("Prix invalide");
+            }
+            if (prix <= 0) return erreur("Prix invalide");
+            s.toucher();
+            s.publier(v, prix);
+            return "{\"ok\":true,\"envoyes\":" + s.getNumero() + "}";
+        }));
+
+        http.createContext("/api/pub/auto", ex -> action(ex, "POST", p -> {
+            SessionSource s = source(p);
+            if (s == null) return erreur("Source inconnue");
+            s.toucher();
+            if ("0".equals(p.get("actif"))) {
+                s.arreterAuto();
+            } else {
+                String[] vals = lireValeurs(p.getOrDefault("valeurs", "SFBT")).toArray(new String[0]);
+                if (vals.length == 0) return erreur("Aucune valeur");
+                s.demarrerAuto(vals, Long.parseLong(p.getOrDefault("cadence", "500")),
+                    Long.parseLong(p.getOrDefault("graine", "42")));
+            }
+            return "{\"ok\":true,\"envoyes\":" + s.getNumero() + "}";
+        }));
+
+        http.createContext("/api/pub/state", ex -> action(ex, "GET", p -> {
+            SessionSource s = source(p);
+            if (s == null) return erreur("Source inconnue");
+            s.toucher();
+            return "{\"ok\":true,\"envoyes\":" + s.getNumero() + ",\"auto\":" + s.estAuto() + "}";
+        }));
+
+        http.createContext("/api/pub/disconnect", ex -> action(ex, "POST", p -> {
+            SessionSource s = sources.remove(p.getOrDefault("nom", ""));
+            if (s != null) s.fermer();
+            return "{\"ok\":true}";
+        }));
+
         http.start();
 
-        // Ferme les sessions dont la page n'interroge plus la passerelle
+        // Gardien : ferme les sessions dont la page n'interroge plus la passerelle
         ScheduledExecutorService gardien = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "gardien-web");
             t.setDaemon(true);
@@ -134,14 +203,26 @@ public class MainWeb {
                     sessions.remove(e.getKey(), s);
                 }
             }
+            for (Map.Entry<String, SessionSource> e : sources.entrySet()) {
+                SessionSource s = e.getValue();
+                if (!s.estConnecte() || maintenant - s.getDernierAcces() > INACTIVITE_MS) {
+                    s.fermer();
+                    sources.remove(e.getKey(), s);
+                }
+            }
         }, 5, 5, TimeUnit.SECONDS);
 
-        System.out.println("Interface web : http://localhost:" + portHttp
-            + "  (broker " + adresseBroker + ":" + portBroker + ")");
+        System.out.println("Trader : http://localhost:" + portHttp + "/   Source : http://localhost:"
+            + portHttp + "/source   (broker " + adresseBroker + ":" + portBroker + ")");
     }
 
     private static SessionWeb session(Map<String, String> p) {
         SessionWeb s = sessions.get(p.getOrDefault("nom", ""));
+        return (s != null && s.estConnecte()) ? s : null;
+    }
+
+    private static SessionSource source(Map<String, String> p) {
+        SessionSource s = sources.get(p.getOrDefault("nom", ""));
         return (s != null && s.estConnecte()) ? s : null;
     }
 

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TickBus Source</title>
+<style>
+  :root{--bg:#0b0f17;--panel:#121826;--panel2:#182033;--line:#25304a;
+        --text:#e6ebf5;--muted:#8a96b2;--accent:#f59e0b;--up:#26c281;--down:#ef5350}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+       min-height:100vh;display:grid;place-items:center;padding:1rem}
+  .carte{background:var(--panel);border:1px solid var(--line);border-radius:18px;
+         padding:2rem;width:100%;max-width:460px;box-shadow:0 20px 60px #0008}
+  h1{margin:0;font-size:1.5rem}
+  .role{display:inline-block;margin:.5rem 0 1rem;padding:.2rem .7rem;border-radius:999px;
+        background:#3a2a10;border:1px solid var(--accent);color:var(--accent);font-size:.8rem}
+  label{display:block;color:var(--muted);font-size:.85rem;margin:.9rem 0 .35rem}
+  input{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);
+        border-radius:10px;padding:.65rem .8rem;width:100%;outline:none}
+  input:focus{border-color:var(--accent)}
+  button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:.65rem 1rem;
+         background:var(--accent);color:#111;font-weight:700}
+  button.ghost{background:transparent;border:1px solid var(--line);color:var(--muted)}
+  .rang{display:flex;gap:.6rem;margin-top:.8rem}
+  .rang>*{flex:1}
+  .hidden{display:none}
+  #msg{min-height:1.2rem;margin-top:1rem;color:var(--muted);font-size:.9rem}
+  #msg.err{color:var(--down)} #msg.ok{color:var(--up)}
+  .compteur{margin-top:1rem;color:var(--muted);font-size:.9rem}
+  .compteur b{color:var(--text)}
+  a{color:var(--muted);font-size:.85rem}
+</style>
+</head>
+<body>
+<div class="carte">
+  <h1>TickBus : source de cotations</h1>
+  <span class="role">Rôle : publication (PUB)</span>
+
+  <div id="connexion">
+    <label for="nom">Nom de la source</label>
+    <input id="nom" value="PUBWEB" maxlength="20" autocomplete="off">
+    <div class="rang"><button id="connecter">Connecter la source</button></div>
+  </div>
+
+  <div id="publication" class="hidden">
+    <label for="valeur">Valeur (plusieurs séparées par des virgules en mode auto)</label>
+    <input id="valeur" value="SFBT" maxlength="40" autocomplete="off">
+    <label for="prix">Prix (DT)</label>
+    <input id="prix" value="16.136" autocomplete="off">
+    <div class="rang">
+      <button id="publier">Publier</button>
+      <button class="ghost" id="auto">Auto : off</button>
+    </div>
+    <label for="cadence">Cadence auto (ms)</label>
+    <input id="cadence" value="500">
+    <div class="compteur">Cotations envoyées : <b id="envoyes">0</b></div>
+    <div class="rang"><button class="ghost" id="quitter">Déconnecter la source</button></div>
+  </div>
+
+  <div id="msg"></div>
+  <p><a href="/">← Interface trader</a></p>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let nom = null, auto = false;
+
+async function post(chemin, params){
+  const r = await fetch(chemin + '?' + new URLSearchParams(params), {method:'POST'});
+  return r.json();
+}
+function msg(t, cls){ const m = $('msg'); m.textContent = t; m.className = cls || ''; }
+
+$('connecter').addEventListener('click', async () => {
+  const n = $('nom').value.trim();
+  const d = await post('/api/pub/connect', {nom:n});
+  if(!d.ok){ msg(d.erreur, 'err'); return; }
+  nom = n;
+  $('connexion').classList.add('hidden');
+  $('publication').classList.remove('hidden');
+  msg('Source ' + n + ' connectée au broker', 'ok');
+});
+
+$('publier').addEventListener('click', async () => {
+  const d = await post('/api/pub/send', {nom, valeur:$('valeur').value, prix:$('prix').value});
+  if(d.ok){ $('envoyes').textContent = d.envoyes; msg('Cotation envoyée', 'ok'); }
+  else msg(d.erreur, 'err');
+});
+
+$('auto').addEventListener('click', async () => {
+  const voulu = !auto;
+  const d = await post('/api/pub/auto', {nom, valeurs:$('valeur').value,
+    cadence:$('cadence').value, graine:42, actif:voulu ? '1' : '0'});
+  if(!d.ok){ msg(d.erreur, 'err'); return; }
+  auto = voulu;
+  $('auto').textContent = 'Auto : ' + (auto ? 'on' : 'off');
+  msg(auto ? 'Publication automatique en cours' : 'Publication arrêtée', 'ok');
+});
+
+setInterval(async () => {
+  if(!nom) return;
+  try{
+    const r = await fetch('/api/pub/state?nom=' + encodeURIComponent(nom));
+    const d = await r.json();
+    if(d.ok) $('envoyes').textContent = d.envoyes;
+  }catch(e){}
+}, 1000);
+
+$('quitter').addEventListener('click', async () => {
+  await post('/api/pub/disconnect', {nom});
+  nom = null; auto = false;
+  $('auto').textContent = 'Auto : off';
+  $('publication').classList.add('hidden');
+  $('connexion').classList.remove('hidden');
+  msg('Source déconnectée', 'ok');
+});
+</script>
+</body>
+</html>
